@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>TradeLog — Bitácora de Trading</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="theme-color" content="#0b0d10">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="TradeLog">
+<style>
+  :root{
+    --bg:#0b0d10; --panel:#12161c; --panel2:#171c23; --grid:rgba(56,189,248,0.16);
+    --ink:#e6edf3; --muted:#8b96a3; --muted-dim:#5b6472;
+    --cyan:#22d3ee; --cyan-deep:#0ea5e9;
+    --win:#22c55e; --win-soft:rgba(34,197,94,0.14);
+    --loss:#ef4444; --loss-soft:rgba(239,68,68,0.14);
+    --radius:16px; --radius-sm:10px; --shadow:0 14px 34px rgba(0,0,0,0.55);
+    --sans:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+    --mono:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;height:100%;}
+  body{
+    background:radial-gradient(ellipse at 15% -10%, rgba(56,189,248,0.10), transparent 45%),
+      radial-gradient(ellipse at 100% 110%, rgba(34,197,94,0.06), transparent 50%), #060708;
+    font-family:var(--sans); color:var(--ink); -webkit-font-smoothing:antialiased;
+  }
+  #app{ max-width:1100px; margin:0 auto; min-height:100vh; display:flex; flex-direction:column; }
+  .topbar{
+    display:flex; align-items:center; gap:14px; padding:16px 22px;
+    background:linear-gradient(160deg,#141a21,#0c0f13); border-bottom:1px solid var(--grid);
+    position:sticky; top:0; z-index:10;
+  }
+  .brand{ display:flex; align-items:center; gap:10px; flex:1; }
+  .brand-mark{ width:34px; height:34px; border-radius:9px; background:linear-gradient(160deg,var(--cyan),var(--cyan-deep)); display:flex; align-items:center; justify-content:center; box-shadow:0 6px 18px rgba(34,211,238,0.35); }
+  .brand-mark svg{ width:20px; height:20px; stroke:#062330; fill:none; stroke-width:2; }
+  .brand h1{ font-size:17px; margin:0; font-weight:800; letter-spacing:0.3px; }
+  .brand .sub{ font-size:11px; color:var(--muted); letter-spacing:0.6px; text-transform:uppercase; }
+  .tabs{ display:flex; gap:4px; }
+  .tab{
+    padding:9px 16px; border-radius:999px; font-size:13px; font-weight:700; color:var(--muted); cursor:pointer;
+    border:1px solid transparent; transition:all .15s ease; display:flex; align-items:center; gap:6px;
+  }
+  .tab:hover{ color:var(--ink); }
+  .tab.active{ color:var(--cyan); background:rgba(34,211,238,0.10); border-color:rgba(34,211,238,0.3); }
+  .tab svg{ width:15px; height:15px; stroke:currentColor; fill:none; stroke-width:2; }
+  .content{ padding:26px 22px 60px; flex:1; }
+  .grid{ display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:14px; margin-bottom:22px; }
+  .stat-card{
+    background:linear-gradient(165deg,#161b22,var(--panel)); border:1px solid var(--grid); border-radius:var(--radius);
+    padding:18px; box-shadow:var(--shadow), inset 0 1px 0 rgba(255,255,255,0.02);
+    opacity:0; animation:cardIn 0.45s ease-out both;
+  }
+  .stat-card .v{ font-family:var(--mono); font-size:26px; font-weight:800; color:var(--ink); font-variant-numeric:tabular-nums; }
+  .stat-card .l{ font-size:11px; letter-spacing:0.5px; text-transform:uppercase; color:var(--muted); margin-top:5px; }
+  .stat-card.win .v{ color:var(--win); } .stat-card.loss .v{ color:var(--loss); } .stat-card.cyan .v{ color:var(--cyan); }
+  @keyframes cardIn{ 0%{opacity:0; transform:translateY(10px);} 100%{opacity:1; transform:translateY(0);} }
+  .card{ background:linear-gradient(165deg,#161b22,var(--panel)); border:1px solid var(--grid); border-radius:var(--radius); padding:20px; box-shadow:var(--shadow); margin-bottom:16px; }
+  .btn{
+    display:inline-flex; align-items:center; justify-content:center; gap:8px;
+    padding:11px 20px; border-radius:10px; border:1px solid var(--grid); background:var(--panel2); color:var(--ink);
+    font-family:var(--sans); font-size:14px; font-weight:700; cursor:pointer; transition:transform .12s ease;
+  }
+  .btn:hover{ transform:translateY(-1px); }
+  .btn-primary{ background:linear-gradient(160deg,#67e8f9,var(--cyan-deep)); color:#062330; border:none; box-shadow:0 8px 22px rgba(34,211,238,0.3); }
+  .btn-win{ background:linear-gradient(160deg,#4ade80,#16a34a); color:#052e12; border:none; }
+  .btn-loss{ background:rgba(239,68,68,0.12); color:#fca5a5; border:1px solid rgba(239,68,68,0.4); }
+  .btn-ghost{ background:transparent; border:1px solid var(--grid); color:var(--muted); }
+  .btn-block{ width:100%; }
+  .btn-sm{ padding:7px 14px; font-size:12.5px; }
+  .field{ margin-bottom:16px; text-align:left; }
+  .field label{ display:block; font-size:11.5px; letter-spacing:0.5px; text-transform:uppercase; color:var(--muted); margin-bottom:7px; font-weight:700; }
+  .field input, .field select, .field textarea{
+    width:100%; padding:11px 13px; border-radius:var(--radius-sm); border:1.5px solid var(--grid);
+    background:var(--panel2); color:var(--ink); font-family:var(--sans); font-size:14.5px; outline:none;
+  }
+  .field input:focus, .field select:focus, .field textarea:focus{ border-color:var(--cyan); }
+  .field textarea{ resize:vertical; min-height:80px; }
+  .row2{ display:flex; gap:12px; } .row2 > .field{ flex:1; }
+  .result-toggle{ display:flex; gap:10px; }
+  .result-opt{
+    flex:1; padding:14px; border-radius:12px; border:1.5px solid var(--grid); text-align:center; cursor:pointer;
+    font-weight:800; font-size:14px; color:var(--muted); transition:all .15s ease;
+  }
+  .result-opt.win-sel{ background:var(--win-soft); border-color:var(--win); color:var(--win); }
+  .result-opt.loss-sel{ background:var(--loss-soft); border-color:var(--loss); color:var(--loss); }
+  .photo-drop{
+    border:1.5px dashed var(--grid); border-radius:var(--radius-sm); padding:20px; text-align:center; color:var(--muted);
+    cursor:pointer; position:relative; overflow:hidden; min-height:160px; display:flex; align-items:center; justify-content:center;
+    flex-direction:column; gap:8px; background:var(--panel2);
+  }
+  .photo-drop img{ position:absolute; inset:0; width:100%; height:100%; object-fit:contain; background:#000; }
+  .op-grid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:14px; }
+  .op-card{
+    background:var(--panel); border:1.5px solid var(--grid); border-radius:14px; overflow:hidden; cursor:pointer;
+    transition:transform .15s ease, border-color .15s ease; opacity:0; animation:cardIn 0.4s ease-out both;
+  }
+  .op-card:hover{ transform:translateY(-3px); border-color:rgba(34,211,238,0.5); }
+  .op-card .thumb{ width:100%; height:130px; object-fit:cover; background:#000; display:block; }
+  .op-card .info{ padding:12px 14px; }
+  .op-card .par{ font-weight:800; font-size:14.5px; }
+  .op-card .fecha{ font-size:11.5px; color:var(--muted); margin-top:2px; }
+  .badge{ display:inline-flex; align-items:center; gap:5px; padding:4px 11px; border-radius:999px; font-size:11px; font-weight:800; letter-spacing:0.3px; }
+  .badge-win{ background:var(--win-soft); color:var(--win); }
+  .badge-loss{ background:var(--loss-soft); color:var(--loss); }
+  .badge-muted{ background:rgba(139,150,163,0.14); color:var(--muted); }
+  .bar-wrap{ height:8px; border-radius:999px; background:rgba(255,255,255,0.06); overflow:hidden; display:flex; }
+  .bar-win{ height:100%; background:linear-gradient(90deg,#16a34a,#4ade80); }
+  .bar-loss{ height:100%; background:linear-gradient(90deg,#ef4444,#f87171); }
+  .kv{ display:flex; justify-content:space-between; align-items:center; padding:10px 0; border-bottom:1px solid var(--grid); font-size:13.5px; }
+  .kv:last-child{ border-bottom:none; }
+  .kv .k{ color:var(--muted); } .kv .v{ color:var(--ink); font-weight:700; font-family:var(--mono); }
+  .modal-overlay{ position:fixed; inset:0; background:rgba(0,0,0,0.7); z-index:50; display:flex; align-items:center; justify-content:center; padding:20px; }
+  .modal-sheet{
+    width:100%; max-width:520px; background:var(--panel); border:1px solid var(--grid); border-radius:18px; padding:26px;
+    box-shadow:0 30px 70px rgba(0,0,0,0.6); animation:modalIn .22s cubic-bezier(.2,.9,.3,1.1) both; max-height:88vh; overflow-y:auto;
+  }
+  @keyframes modalIn{ 0%{opacity:0; transform:scale(0.94) translateY(10px);} 100%{opacity:1; transform:scale(1) translateY(0);} }
+  .modal-title{ font-size:19px; font-weight:800; color:var(--cyan); margin-bottom:18px; }
+  .empty{ text-align:center; padding:60px 20px; color:var(--muted); }
+  .empty svg{ width:40px; height:40px; stroke:var(--muted-dim); fill:none; stroke-width:1.5; margin-bottom:10px; }
+  .toast{
+    position:fixed; left:50%; bottom:26px; transform:translateX(-50%); max-width:420px; background:var(--panel2);
+    border:1px solid var(--cyan); color:var(--cyan); padding:12px 20px; border-radius:999px; font-size:13.5px;
+    z-index:80; box-shadow:var(--shadow); animation:toastIn .25s ease-out both;
+  }
+  @keyframes toastIn{ 0%{opacity:0; transform:translate(-50%,10px);} 100%{opacity:1; transform:translate(-50%,0);} }
+  .small-note{ font-size:12.5px; color:var(--muted); line-height:1.6; }
+  .link{ color:var(--cyan); cursor:pointer; font-weight:700; }
+  .link-danger{ color:#fca5a5; text-decoration:underline; cursor:pointer; font-size:12.5px; }
+  .hairline{ height:1px; background:var(--grid); margin:18px 0; }
+  .word-chip{ display:inline-flex; align-items:center; gap:6px; padding:6px 13px; border-radius:999px; font-size:13px; margin:3px; font-weight:600; }
+  .milestone-card{ border-left:3px solid var(--cyan); padding-left:16px; margin-bottom:18px; }
+  ::placeholder{ color:var(--muted-dim); }
+  @media (max-width:720px){ .topbar{ flex-wrap:wrap; } .tabs{ order:3; width:100%; overflow-x:auto; padding-top:6px; } }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+/* =========================================================
+   TRADELOG — Bitácora / backtesting de operaciones de trading
+   Sin login. Datos e imágenes en este dispositivo (IndexedDB).
+   ========================================================= */
+
+const STOPWORDS = new Set(['el','la','los','las','de','del','en','y','a','que','con','un','una','se','por','para','al','lo','como','su','sus','es','fue','muy','mas','más','pero','no','si','sí','ya','me','mi','le','les','esta','este','esa','ese','estaba','estaban','cuando','donde','porque','hubo','hay','habia','había','tras','sin','sobre','entre','desde','hasta','hice','fue','era','eran','eso','esto','todo','toda','todos']);
+
+let OPERACIONES = [];
+let ROUTE = 'operaciones';
+let CUR = { filtroDivisa:'todas', editId:null, imagenTemp:null };
+let db = null;
+
+/* ---------------- IndexedDB ---------------- */
+function openDB(){
+  return new Promise((resolve,reject)=>{
+    const req = indexedDB.open('tradelog_db', 1);
+    req.onupgradeneeded = (e) => {
+      const d = e.target.result;
+      if(!d.objectStoreNames.contains('operaciones')) d.createObjectStore('operaciones', { keyPath:'id' });
+    };
+    req.onsuccess = (e) => { db = e.target.result; resolve(db); };
+    req.onerror = (e) => reject(e);
+  });
+}
+function dbPut(op){ return new Promise((res,rej)=>{ const tx=db.transaction('operaciones','readwrite'); tx.objectStore('operaciones').put(op); tx.oncomplete=()=>res(); tx.onerror=(e)=>rej(e); }); }
+function dbDelete(id){ return new Promise((res,rej)=>{ const tx=db.transaction('operaciones','readwrite'); tx.objectStore('operaciones').delete(id); tx.oncomplete=()=>res(); tx.onerror=(e)=>rej(e); }); }
+function dbGetAll(){ return new Promise((res,rej)=>{ const tx=db.transaction('operaciones','readonly'); const req=tx.objectStore('operaciones').getAll(); req.onsuccess=()=>res(req.result||[]); req.onerror=(e)=>rej(e); }); }
+
+/* ---------------- utilidades ---------------- */
+function uid(){ return Math.random().toString(36).slice(2,9) + Date.now().toString(36).slice(-4); }
+function todayStr(){ return new Date().toISOString().slice(0,10); }
+function fmtDate(d){ if(!d) return '—'; const dt = new Date(d+'T00:00:00'); return dt.toLocaleDateString('es-CO',{day:'2-digit',month:'short',year:'numeric'}); }
+function escapeHtml(s){ return String(s==null?'':s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function weekKey(dateStr){
+  const d = new Date(dateStr+'T00:00:00');
+  const day = (d.getDay()+6)%7; // lunes=0
+  d.setDate(d.getDate()-day);
+  return d.toISOString().slice(0,10);
+}
+function weekLabel(key){
+  const start = new Date(key+'T00:00:00');
+  const end = new Date(start); end.setDate(end.getDate()+6);
+  const f = (x)=>x.toLocaleDateString('es-CO',{day:'2-digit',month:'short'});
+  return f(start)+' – '+f(end);
+}
+
+/* ---------------- render root ---------------- */
+function render(){
+  const el = document.getElementById('app');
+  let body = '';
+  try{
+    if(ROUTE==='operaciones') body = viewOperaciones();
+    else if(ROUTE==='divisas') body = viewDivisas();
+    else if(ROUTE==='semanal') body = viewSemanal();
+    else if(ROUTE==='analisis') body = viewAnalisis();
+    else if(ROUTE==='perfil') body = viewPerfil();
+    else body = viewOperaciones();
+  }catch(err){
+    console.error('render error', err);
+    body = `<div class="content"><div class="card"><h2>Algo falló</h2><div class="small-note">${escapeHtml(err.message||String(err))}</div><button class="btn btn-primary" style="margin-top:14px;" onclick="location.reload()">Reintentar</button></div></div>`;
+  }
+  el.innerHTML = topbar() + body;
+}
+function topbar(){
+  const tabs = [
+    ['operaciones','list','Operaciones'],
+    ['divisas','coins','Divisas'],
+    ['semanal','calendar','Semanal'],
+    ['analisis','chart','Análisis'],
+    ['perfil','settings','Perfil'],
+  ];
+  return `
+  <div class="topbar">
+    <div class="brand">
+      <div class="brand-mark">${icon('candles')}</div>
+      <div><h1>TradeLog</h1><div class="sub">Bitácora de trading</div></div>
+    </div>
+    <div class="tabs">
+      ${tabs.map(([r,ic,label])=>`<div class="tab ${ROUTE===r?'active':''}" onclick="goto('${r}')">${icon(ic)}<span>${label}</span></div>`).join('')}
+    </div>
+  </div>`;
+}
+function goto(r){ ROUTE=r; render(); }
+
+const ICONS = {
+  candles:'<path d="M6 9v6M6 5v2M6 15v2M12 6v10M12 4v1M12 16v1M18 8v6M18 5v2M18 14v2"/>',
+  list:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+  coins:'<circle cx="9" cy="9" r="5"/><path d="M14.5 9.5a5 5 0 1 0-5 5"/>',
+  calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',
+  chart:'<path d="M4 20V10M11 20V4M18 20v-7"/>',
+  settings:'<circle cx="12" cy="12" r="3"/><path d="M12 3v2.4M12 18.6V21M4.4 7l2 1.2M17.6 15.8l2 1.2M3 12h2.4M18.6 12H21M4.4 17l2-1.2M17.6 8.2l2-1.2"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>', x:'<path d="M6 6l12 12M18 6L6 18"/>', check:'<path d="M4 12.5l5 5L20 6"/>',
+  back:'<path d="M15 5l-7 7 7 7"/>', edit:'<path d="M4 20l1-4.4L15.6 5 19 8.4 8.4 19 4 20z"/>', trash:'<path d="M5 7h14M9 7V5h6v2M7 7l1 13h8l1-13"/>',
+  camera:'<path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13.5" r="3.4"/>', download:'<path d="M12 3v12M7 10l5 5 5-5M5 20h14"/>',
+  target:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.4"/>',
+  trend:'<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
+};
+function icon(name){ return `<svg viewBox="0 0 24 24" style="width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;">${ICONS[name]||''}</svg>`; }
+
+function toast(msg){
+  const t = document.createElement('div'); t.className='toast'; t.textContent=msg;
+  document.body.appendChild(t); setTimeout(()=>t.remove(), 2600);
+}
+function openModal(html){
+  closeModal();
+  const ov = document.createElement('div'); ov.className='modal-overlay'; ov.id='modalOverlay';
+  ov.onclick=(e)=>{ if(e.target.id==='modalOverlay') closeModal(); };
+  ov.innerHTML = `<div class="modal-sheet" onclick="event.stopPropagation()">${html}</div>`;
+  document.body.appendChild(ov);
+}
+function closeModal(){ const ov=document.getElementById('modalOverlay'); if(ov) ov.remove(); }
+
+/* ---------------- cálculos ---------------- */
+function divisasUnicas(){ return Array.from(new Set(OPERACIONES.map(o=>o.divisa))).sort(); }
+function efectividad(lista){
+  if(lista.length===0) return 0;
+  const ganadas = lista.filter(o=>o.resultado==='ganada').length;
+  return Math.round((ganadas/lista.length)*1000)/10;
+}
+function statsPorDivisa(){
+  const map = {};
+  OPERACIONES.forEach(o=>{
+    if(!map[o.divisa]) map[o.divisa] = [];
+    map[o.divisa].push(o);
+  });
+  return Object.keys(map).map(divisa => ({
+    divisa, total: map[divisa].length, efectividad: efectividad(map[divisa]),
+    ganadas: map[divisa].filter(o=>o.resultado==='ganada').length,
+    perdidas: map[divisa].filter(o=>o.resultado==='perdida').length,
+  })).sort((a,b)=>b.total-a.total);
+}
+
+/* ================= VISTA: OPERACIONES ================= */
+function viewOperaciones(){
+  const divisas = divisasUnicas();
+  const filtradas = CUR.filtroDivisa==='todas' ? OPERACIONES : OPERACIONES.filter(o=>o.divisa===CUR.filtroDivisa);
+  const ordenadas = filtradas.slice().sort((a,b)=>(b.creadoEn||'').localeCompare(a.creadoEn||''));
+  const total = OPERACIONES.length;
+  const ef = efectividad(OPERACIONES);
+  return `
+  <div class="content">
+    <div class="grid">
+      <div class="stat-card cyan" style="animation-delay:.02s;"><div class="v">${total}</div><div class="l">Operaciones totales</div></div>
+      <div class="stat-card win" style="animation-delay:.06s;"><div class="v">${ef}%</div><div class="l">Efectividad general</div></div>
+      <div class="stat-card" style="animation-delay:.10s;"><div class="v">${divisas.length}</div><div class="l">Pares operados</div></div>
+      <div class="stat-card" style="animation-delay:.14s;"><div class="v">${100-(total%100)===100?0:100-(total%100)}</div><div class="l">Para el próximo resumen de 100</div></div>
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:10px;">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <div class="tab ${CUR.filtroDivisa==='todas'?'active':''}" onclick="CUR.filtroDivisa='todas';render()">Todas</div>
+        ${divisas.map(d=>`<div class="tab ${CUR.filtroDivisa===d?'active':''}" onclick="CUR.filtroDivisa='${d}';render()">${escapeHtml(d)}</div>`).join('')}
+      </div>
+      <button class="btn btn-primary" onclick="openOpForm(null)">${icon('plus')} Nueva operación</button>
+    </div>
+    ${ordenadas.length===0 ? `<div class="empty">${icon('candles')}<div>Sin operaciones registradas todavía.<br>Agrega la primera con el botón de arriba.</div></div>` : `
+    <div class="op-grid">
+      ${ordenadas.map((o,i)=>opCard(o,i)).join('')}
+    </div>`}
+  </div>`;
+}
+function opCard(o,i){
+  return `
+  <div class="op-card" style="animation-delay:${Math.min(i*0.03,0.5)}s;" onclick="openOpForm('${o.id}')">
+    ${o.imagen?`<img class="thumb" src="${o.imagen}">`:`<div class="thumb" style="display:flex;align-items:center;justify-content:center;color:var(--muted-dim);">${icon('camera')}</div>`}
+    <div class="info">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <div class="par">${escapeHtml(o.divisa)}</div>
+        <span class="badge ${o.resultado==='ganada'?'badge-win':'badge-loss'}">${o.resultado==='ganada'?'Ganada':'Perdida'}</span>
+      </div>
+      <div class="fecha">${fmtDate(o.fecha)}</div>
+    </div>
+  </div>`;
+}
+function openOpForm(id){
+  const o = id ? OPERACIONES.find(x=>x.id===id) : null;
+  CUR.editId = id;
+  CUR.imagenTemp = o ? o.imagen : null;
+  openModal(`
+    <div class="modal-title">${o?'Editar operación':'Nueva operación'}</div>
+    <div class="field">
+      <label>Captura de la operación</label>
+      <div class="photo-drop" id="opPhotoDrop" onclick="document.getElementById('opPhotoInput').click()">
+        ${o&&o.imagen?`<img src="${o.imagen}">`:`${icon('camera')}<span>Click para subir la captura</span>`}
+      </div>
+      <input type="file" id="opPhotoInput" accept="image/*" style="display:none" onchange="handleOpPhoto(event)">
+    </div>
+    <div class="row2">
+      <div class="field"><label>Par / divisa</label><input id="op-divisa" value="${o?escapeHtml(o.divisa||''):''}" placeholder="Ej. EUR/USD, BTC/USD" autofocus></div>
+      <div class="field"><label>Fecha</label><input id="op-fecha" type="date" value="${o?o.fecha:todayStr()}"></div>
+    </div>
+    <div class="field">
+      <label>Resultado</label>
+      <div class="result-toggle">
+        <div class="result-opt ${o&&o.resultado==='ganada'?'win-sel':''}" id="opt-ganada" onclick="setResultado('ganada')">${icon('check')} Ganada</div>
+        <div class="result-opt ${o&&o.resultado==='perdida'?'loss-sel':''}" id="opt-perdida" onclick="setResultado('perdida')">${icon('x')} Perdida</div>
+      </div>
+    </div>
+    <div class="field"><label>Descripción de la operación / estrategia</label><textarea id="op-desc" placeholder="Ej. tendencia alcista clara, ruptura de resistencia en H4, sesión de Nueva York, respeté el stop loss…">${o?escapeHtml(o.descripcion||''):''}</textarea></div>
+    <div style="display:flex;gap:10px;margin-top:6px;">
+      ${o?`<button class="btn btn-loss" onclick="deleteOp('${o.id}')">${icon('trash')}</button>`:''}
+      <button class="btn btn-ghost" style="flex:1;" onclick="closeModal()">Cancelar</button>
+      <button class="btn btn-primary" style="flex:1;" onclick="saveOp()">Guardar</button>
+    </div>
+  `);
+  window.__opResultado = o ? o.resultado : null;
+}
+function setResultado(r){
+  window.__opResultado = r;
+  document.getElementById('opt-ganada').className = 'result-opt'+(r==='ganada'?' win-sel':'');
+  document.getElementById('opt-perdida').className = 'result-opt'+(r==='perdida'?' loss-sel':'');
+}
+function handleOpPhoto(ev){
+  const file = ev.target.files[0]; if(!file) return;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    const img = new Image();
+    img.onload = () => {
+      const maxW = 900;
+      const scale = Math.min(1, maxW/img.width);
+      const canvas = document.createElement('canvas');
+      canvas.width = img.width*scale; canvas.height = img.height*scale;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img,0,0,canvas.width,canvas.height);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.75);
+      CUR.imagenTemp = dataUrl;
+      document.getElementById('opPhotoDrop').innerHTML = `<img src="${dataUrl}">`;
+    };
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+async function saveOp(){
+  const divisa = document.getElementById('op-divisa').value.trim().toUpperCase();
+  const fecha = document.getElementById('op-fecha').value || todayStr();
+  const descripcion = document.getElementById('op-desc').value.trim();
+  const resultado = window.__opResultado;
+  if(!divisa){ toast('Escribe el par o divisa.'); return; }
+  if(!resultado){ toast('Selecciona si fue ganada o perdida.'); return; }
+  let op;
+  if(CUR.editId){
+    op = OPERACIONES.find(x=>x.id===CUR.editId);
+    Object.assign(op, { divisa, fecha, descripcion, resultado, imagen: CUR.imagenTemp });
+  } else {
+    op = { id: uid(), divisa, fecha, descripcion, resultado, imagen: CUR.imagenTemp, creadoEn: new Date().toISOString() };
+    OPERACIONES.push(op);
+  }
+  await dbPut(op);
+  closeModal();
+  const totalAhora = OPERACIONES.length;
+  if(totalAhora>0 && totalAhora%100===0){
+    toast('¡Llegaste a '+totalAhora+' operaciones! Mira tu resumen en Análisis.');
+  } else {
+    toast('Operación guardada.');
+  }
+  render();
+}
+function deleteOp(id){
+  openModal(`
+    <div class="modal-title">Eliminar operación</div>
+    <div class="small-note" style="margin-bottom:18px;">Esta acción no se puede deshacer.</div>
+    <div style="display:flex;gap:10px;">
+      <button class="btn btn-ghost" style="flex:1;" onclick="openOpForm('${id}')">Cancelar</button>
+      <button class="btn btn-loss" style="flex:1;" onclick="confirmDeleteOp('${id}')">Eliminar</button>
+    </div>
+  `);
+}
+async function confirmDeleteOp(id){
+  OPERACIONES = OPERACIONES.filter(o=>o.id!==id);
+  await dbDelete(id);
+  closeModal(); toast('Operación eliminada.'); render();
+}
+
+/* ================= VISTA: DIVISAS ================= */
+function viewDivisas(){
+  const stats = statsPorDivisa();
+  return `
+  <div class="content">
+    <h2 style="margin:0 0 4px;font-size:20px;">Efectividad por divisa</h2>
+    <div class="small-note" style="margin-bottom:20px;">Clasificado con todas tus operaciones registradas.</div>
+    ${stats.length===0 ? `<div class="empty">${icon('coins')}<div>Aún no tienes operaciones clasificadas.</div></div>` :
+      stats.map(s => `
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <div style="font-weight:800;font-size:16px;">${escapeHtml(s.divisa)}</div>
+          <div style="font-family:var(--mono);font-weight:800;font-size:18px;color:${s.efectividad>=50?'var(--win)':'var(--loss)'};">${s.efectividad}%</div>
+        </div>
+        <div class="bar-wrap"><div class="bar-win" style="width:${s.efectividad}%;"></div><div class="bar-loss" style="width:${100-s.efectividad}%;"></div></div>
+        <div style="display:flex;justify-content:space-between;margin-top:8px;font-size:12.5px;color:var(--muted);">
+          <span>${s.total} operaciones</span><span>${s.ganadas} ganadas · ${s.perdidas} perdidas</span>
+        </div>
+      </div>`).join('')}
+  </div>`;
+}
+
+/* ================= VISTA: SEMANAL ================= */
+function viewSemanal(){
+  const semanas = {};
+  OPERACIONES.forEach(o=>{
+    const wk = weekKey(o.fecha);
+    if(!semanas[wk]) semanas[wk] = {};
+    if(!semanas[wk][o.divisa]) semanas[wk][o.divisa] = [];
+    semanas[wk][o.divisa].push(o);
+  });
+  const keys = Object.keys(semanas).sort().reverse();
+  return `
+  <div class="content">
+    <h2 style="margin:0 0 4px;font-size:20px;">Resumen semanal</h2>
+    <div class="small-note" style="margin-bottom:20px;">Efectividad por par, semana a semana (lunes a domingo).</div>
+    ${keys.length===0 ? `<div class="empty">${icon('calendar')}<div>Aún no hay operaciones para armar un resumen semanal.</div></div>` :
+      keys.map(wk => {
+        const divisas = semanas[wk];
+        const todas = Object.values(divisas).flat();
+        return `
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+            <div style="font-weight:800;">${weekLabel(wk)}</div>
+            <span class="badge ${efectividad(todas)>=50?'badge-win':'badge-loss'}">${efectividad(todas)}% general</span>
+          </div>
+          ${Object.keys(divisas).sort().map(d=>{
+            const lst = divisas[d]; const ef = efectividad(lst);
+            return `<div class="kv"><div class="k">${escapeHtml(d)} (${lst.length})</div><div class="v" style="color:${ef>=50?'var(--win)':'var(--loss)'};">${ef}%</div></div>`;
+          }).join('')}
+        </div>`;
+      }).join('')}
+  </div>`;
+}
+
+/* ================= VISTA: ANÁLISIS ================= */
+function palabrasClave(lista){
+  const freq = {};
+  let totalPalabras = 0;
+  lista.forEach(o=>{
+    (o.descripcion||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+      .replace(/[^a-z0-9ñ\s]/g,' ').split(/\s+/).forEach(w=>{
+        if(w.length<4 || STOPWORDS.has(w)) return;
+        freq[w] = (freq[w]||0)+1; totalPalabras++;
+      });
+  });
+  return { freq, total: totalPalabras };
+}
+function condicionesSugeridas(){
+  const ganadas = OPERACIONES.filter(o=>o.resultado==='ganada' && o.descripcion);
+  const perdidas = OPERACIONES.filter(o=>o.resultado==='perdida' && o.descripcion);
+  const fw = palabrasClave(ganadas), fl = palabrasClave(perdidas);
+  const palabras = new Set([...Object.keys(fw.freq), ...Object.keys(fl.freq)]);
+  const scored = Array.from(palabras).map(w=>{
+    const pw = (fw.freq[w]||0)/Math.max(1,fw.total);
+    const pl = (fl.freq[w]||0)/Math.max(1,fl.total);
+    return { w, score: pw-pl, freqWin: fw.freq[w]||0, freqLoss: fl.freq[w]||0 };
+  });
+  const mejores = scored.filter(x=>x.freqWin>=2).sort((a,b)=>b.score-a.score).slice(0,10);
+  const peores = scored.filter(x=>x.freqLoss>=2).sort((a,b)=>a.score-b.score).slice(0,10);
+  return { mejores, peores, suficiente: ganadas.length>=5 || perdidas.length>=5 };
+}
+function viewAnalisis(){
+  const total = OPERACIONES.length;
+  const cond = condicionesSugeridas();
+  const stats = statsPorDivisa();
+  const mejorDivisa = stats.slice().sort((a,b)=>b.efectividad-a.efectividad)[0];
+  const peorDivisa = stats.slice().sort((a,b)=>a.efectividad-b.efectividad)[0];
+  const hitos = [];
+  for(let i=100; i<=total; i+=100) hitos.push(i);
+  return `
+  <div class="content">
+    <h2 style="margin:0 0 4px;font-size:20px;">Análisis y condiciones sugeridas</h2>
+    <div class="small-note" style="margin-bottom:20px;">Basado en las palabras que más se repiten en las descripciones de tus operaciones — no en la imagen, sino en lo que tú escribiste.</div>
+
+    ${total>0 && stats.length>1 ? `
+    <div class="grid" style="grid-template-columns:1fr 1fr;">
+      <div class="stat-card win"><div class="v">${escapeHtml(mejorDivisa.divisa)}</div><div class="l">Mejor par (${mejorDivisa.efectividad}%)</div></div>
+      <div class="stat-card loss"><div class="v">${escapeHtml(peorDivisa.divisa)}</div><div class="l">Par más débil (${peorDivisa.efectividad}%)</div></div>
+    </div>` : ''}
+
+    <div class="card">
+      <h3 style="margin:0 0 12px;font-size:15px;color:var(--win);">${icon('trend')} Condiciones que más se repiten cuando ganas</h3>
+      ${!cond.suficiente ? `<div class="small-note">Registra al menos 5 operaciones con descripción (ganadas o perdidas) para que esto sea confiable.</div>` :
+        cond.mejores.length===0 ? `<div class="small-note">Aún no hay suficientes palabras repetidas para sugerir un patrón.</div>` :
+        cond.mejores.map(x=>`<span class="word-chip badge-win">${escapeHtml(x.w)} · ${x.freqWin}×</span>`).join('')}
+    </div>
+    <div class="card">
+      <h3 style="margin:0 0 12px;font-size:15px;color:var(--loss);">${icon('x')} Condiciones que más se repiten cuando pierdes</h3>
+      ${!cond.suficiente ? `<div class="small-note">Registra más operaciones con descripción para activar esto.</div>` :
+        cond.peores.length===0 ? `<div class="small-note">Aún no hay suficientes palabras repetidas para sugerir un patrón.</div>` :
+        cond.peores.map(x=>`<span class="word-chip badge-loss">${escapeHtml(x.w)} · ${x.freqLoss}×</span>`).join('')}
+    </div>
+
+    <div class="hairline"></div>
+    <h3 style="font-size:15px;margin-bottom:6px;">Resúmenes cada 100 operaciones</h3>
+    ${hitos.length===0 ? `<div class="small-note">Te faltan ${100-total} operaciones para tu primer resumen de hito.</div>` :
+      hitos.slice().reverse().map(h => milestoneCard(h)).join('')}
+  </div>`;
+}
+function milestoneCard(hito){
+  const bloque = OPERACIONES.slice().sort((a,b)=>(a.creadoEn||'').localeCompare(b.creadoEn||'')).slice(hito-100, hito);
+  const ef = efectividad(bloque);
+  const porDivisa = {};
+  bloque.forEach(o=>{ if(!porDivisa[o.divisa]) porDivisa[o.divisa]=[]; porDivisa[o.divisa].push(o); });
+  const ranking = Object.keys(porDivisa).map(d=>({d, ef:efectividad(porDivisa[d]), n:porDivisa[d].length})).sort((a,b)=>b.ef-a.ef);
+  return `
+  <div class="milestone-card">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <div style="font-weight:800;">Operaciones ${hito-99}–${hito}</div>
+      <span class="badge ${ef>=50?'badge-win':'badge-loss'}">${ef}% efectividad</span>
+    </div>
+    ${ranking.length>0 ? `<div class="small-note" style="margin-top:6px;">Mejor: <b>${escapeHtml(ranking[0].d)}</b> (${ranking[0].ef}%)${ranking.length>1?` · Más débil: <b>${escapeHtml(ranking[ranking.length-1].d)}</b> (${ranking[ranking.length-1].ef}%)`:''}</div>` : ''}
+  </div>`;
+}
+
+/* ================= VISTA: PERFIL ================= */
+function viewPerfil(){
+  return `
+  <div class="content" style="max-width:520px;">
+    <h2 style="margin:0 0 4px;font-size:20px;">Perfil</h2>
+    <div class="small-note" style="margin-bottom:20px;">Todo se guarda solo en este dispositivo (incluidas las imágenes). No hay nube ni sincronización.</div>
+    <div class="card">
+      <button class="btn btn-ghost btn-block" onclick="exportarBackup()">${icon('download')} Exportar copia de seguridad (con imágenes)</button>
+    </div>
+    <div style="text-align:center;margin-top:18px;">
+      <span class="link-danger" onclick="confirmReset()">Borrar todos los datos</span>
+    </div>
+  </div>`;
+}
+function exportarBackup(){
+  const blob = new Blob([JSON.stringify(OPERACIONES,null,2)], { type:'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href=url; a.download='tradelog-backup.json';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url), 3000);
+  toast('Copia de seguridad descargada.');
+}
+function confirmReset(){
+  openModal(`
+    <div class="modal-title">Borrar todos los datos</div>
+    <div class="small-note" style="margin-bottom:18px;">Se eliminarán todas las operaciones e imágenes de este dispositivo. No se puede deshacer.</div>
+    <div style="display:flex;gap:10px;">
+      <button class="btn btn-ghost" style="flex:1;" onclick="closeModal()">Cancelar</button>
+      <button class="btn btn-loss" style="flex:1;" onclick="doReset()">Borrar todo</button>
+    </div>
+  `);
+}
+async function doReset(){
+  for(const o of OPERACIONES) await dbDelete(o.id);
+  OPERACIONES = [];
+  closeModal(); goto('operaciones');
+}
+
+/* ================= INIT ================= */
+async function init(){
+  await openDB();
+  OPERACIONES = await dbGetAll();
+  render();
+}
+init();
+
+if('serviceWorker' in navigator){
+  window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(()=>{}); });
+}
+</script>
+</body>
+</html>
