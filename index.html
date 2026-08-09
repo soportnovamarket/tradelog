@@ -90,8 +90,10 @@
   .photo-drop{
     border:1.5px dashed var(--grid); border-radius:var(--radius-sm); padding:20px; text-align:center; color:var(--muted);
     cursor:pointer; position:relative; overflow:hidden; min-height:160px; display:flex; align-items:center; justify-content:center;
-    flex-direction:column; gap:8px; background:var(--panel2);
+    flex-direction:column; gap:8px; background:var(--panel2); caret-color:transparent; outline:none; transition:border-color .15s ease, background .15s ease;
   }
+  .photo-drop:focus{ border-color:var(--cyan); box-shadow:0 0 0 3px rgba(34,211,238,0.15); }
+  .photo-drop.drag-over{ border-color:var(--cyan); background:rgba(34,211,238,0.08); }
   .photo-drop img{ position:absolute; inset:0; width:100%; height:100%; object-fit:contain; background:#000; }
   .op-grid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:14px; }
   .op-card{
@@ -322,8 +324,13 @@ function openOpForm(id){
     <div class="modal-title">${o?'Editar operación':'Nueva operación'}</div>
     <div class="field">
       <label>Captura de la operación</label>
-      <div class="photo-drop" id="opPhotoDrop" onclick="document.getElementById('opPhotoInput').click()">
-        ${o&&o.imagen?`<img src="${o.imagen}">`:`${icon('camera')}<span>Click para subir la captura</span>`}
+      <div class="photo-drop" id="opPhotoDrop" tabindex="0" contenteditable="true"
+        onclick="document.getElementById('opPhotoInput').click()"
+        onpaste="handleOpPaste(event)"
+        ondragover="event.preventDefault();event.stopPropagation();this.classList.add('drag-over')"
+        ondragleave="this.classList.remove('drag-over')"
+        ondrop="handleOpDrop(event)">
+        ${o&&o.imagen?`<img src="${o.imagen}">`:`${icon('camera')}<span>Click, arrastra la imagen aquí, o pega con Ctrl+V / clic derecho → Pegar</span>`}
       </div>
       <input type="file" id="opPhotoInput" accept="image/*" style="display:none" onchange="handleOpPhoto(event)">
     </div>
@@ -346,14 +353,15 @@ function openOpForm(id){
     </div>
   `);
   window.__opResultado = o ? o.resultado : null;
+  setTimeout(()=>{ const d=document.getElementById('opPhotoDrop'); if(d) d.focus(); }, 50);
 }
 function setResultado(r){
   window.__opResultado = r;
   document.getElementById('opt-ganada').className = 'result-opt'+(r==='ganada'?' win-sel':'');
   document.getElementById('opt-perdida').className = 'result-opt'+(r==='perdida'?' loss-sel':'');
 }
-function handleOpPhoto(ev){
-  const file = ev.target.files[0]; if(!file) return;
+function procesarImagenArchivo(file){
+  if(!file || file.type.indexOf('image')===-1){ toast('Eso no es una imagen.'); return; }
   const reader = new FileReader();
   reader.onload = (e) => {
     const img = new Image();
@@ -366,11 +374,35 @@ function handleOpPhoto(ev){
       ctx.drawImage(img,0,0,canvas.width,canvas.height);
       const dataUrl = canvas.toDataURL('image/jpeg', 0.75);
       CUR.imagenTemp = dataUrl;
-      document.getElementById('opPhotoDrop').innerHTML = `<img src="${dataUrl}">`;
+      const drop = document.getElementById('opPhotoDrop');
+      if(drop) drop.innerHTML = `<img src="${dataUrl}">`;
+      toast('Imagen cargada.');
     };
     img.src = e.target.result;
   };
   reader.readAsDataURL(file);
+}
+function handleOpPhoto(ev){
+  const file = ev.target.files[0]; if(!file) return;
+  procesarImagenArchivo(file);
+}
+function handleOpPaste(ev){
+  ev.preventDefault();
+  const items = (ev.clipboardData || window.clipboardData) ? (ev.clipboardData || window.clipboardData).items : null;
+  if(!items){ toast('Tu navegador no permite pegar imágenes así.'); return; }
+  for(const item of items){
+    if(item.type && item.type.indexOf('image') !== -1){
+      procesarImagenArchivo(item.getAsFile());
+      return;
+    }
+  }
+  toast('No se encontró una imagen en el portapapeles.');
+}
+function handleOpDrop(ev){
+  ev.preventDefault(); ev.stopPropagation();
+  ev.currentTarget.classList.remove('drag-over');
+  const file = ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files[0];
+  if(file) procesarImagenArchivo(file);
 }
 async function saveOp(){
   const divisa = document.getElementById('op-divisa').value.trim().toUpperCase();
@@ -557,6 +589,10 @@ function viewPerfil(){
     <div class="small-note" style="margin-bottom:20px;">Todo se guarda solo en este dispositivo (incluidas las imágenes). No hay nube ni sincronización.</div>
     <div class="card">
       <button class="btn btn-ghost btn-block" onclick="exportarBackup()">${icon('download')} Exportar copia de seguridad (con imágenes)</button>
+      <div style="height:10px;"></div>
+      <button class="btn btn-ghost btn-block" onclick="document.getElementById('importInput').click()">${icon('list')} Importar datos</button>
+      <input type="file" id="importInput" accept="application/json" style="display:none" onchange="handleImportFile(event)">
+      <div class="small-note" style="margin-top:8px;">Importa un archivo de copia de seguridad (.json) exportado desde aquí mismo. Las operaciones que ya tengas no se duplican.</div>
     </div>
     <div style="text-align:center;margin-top:18px;">
       <span class="link-danger" onclick="confirmReset()">Borrar todos los datos</span>
@@ -570,6 +606,30 @@ function exportarBackup(){
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(()=>URL.revokeObjectURL(url), 3000);
   toast('Copia de seguridad descargada.');
+}
+function handleImportFile(ev){
+  const file = ev.target.files[0]; if(!file) return;
+  const reader = new FileReader();
+  reader.onload = async (e) => {
+    try{
+      const datos = JSON.parse(e.target.result);
+      if(!Array.isArray(datos)) throw new Error('formato');
+      let nuevas = 0, repetidas = 0;
+      for(const op of datos){
+        if(!op || !op.id || !op.divisa || !op.resultado){ continue; }
+        if(OPERACIONES.find(x=>x.id===op.id)){ repetidas++; continue; }
+        OPERACIONES.push(op);
+        await dbPut(op);
+        nuevas++;
+      }
+      toast(nuevas+' operaciones importadas'+(repetidas?', '+repetidas+' ya existían':'')+'.');
+      render();
+    }catch(err){
+      toast('Ese archivo no es una copia de seguridad válida de TradeLog.');
+    }
+  };
+  reader.readAsText(file);
+  ev.target.value = '';
 }
 function confirmReset(){
   openModal(`
